@@ -17,8 +17,8 @@ task.spawn(function()
 
     local function destroyHubUis()
         local targets = {
-            "Hermanos", "hermanos", "Fluent", "Rayfield",
-            "Orion", "Kavo", "WindUI", "Linoria", "Redz"
+            "NightHub", "nighthub", "Kaitun", "Hermanos", "hermanos",
+            "Fluent", "Rayfield", "Orion", "Kavo", "WindUI", "Linoria", "Redz"
         }
 
         local containers = { CoreGui }
@@ -221,6 +221,7 @@ task.spawn(function()
 end)
 
 task.spawn(function()
+    getgenv().CandyRace = "Human"
     loadstring(game:HttpGet("https://nighthub.site/s/KaitunNoel.lua"))()
 end)
 
