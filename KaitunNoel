@@ -15,6 +15,57 @@ task.spawn(function()
 
     local LocalPlayer = Players.LocalPlayer
 
+    local function destroyHubUis()
+        local targets = {
+            "RealKidHub", "RealKid", "realkid", "Hermanos", "hermanos",
+            "Fluent", "Rayfield", "Orion", "Kavo", "WindUI", "Linoria", "Redz"
+        }
+
+        local containers = { CoreGui }
+        local ok, hg = pcall(function()
+            return gethui and gethui()
+        end)
+        if ok and hg then
+            table.insert(containers, hg)
+        end
+        if LocalPlayer then
+            local pg = LocalPlayer:FindFirstChildOfClass("PlayerGui")
+            if pg then
+                table.insert(containers, pg)
+            end
+        end
+
+        local function scan(root)
+            for _, obj in ipairs(root:GetChildren()) do
+                if obj:IsA("ScreenGui") and obj.Name ~= "InfoHUD" and obj.Name ~= "FPSLabelGUI" then
+                    local lower = string.lower(obj.Name)
+                    for _, key in ipairs(targets) do
+                        if string.find(lower, string.lower(key), 1, true) then
+                            pcall(function()
+                                obj:Destroy()
+                            end)
+                            break
+                        end
+                    end
+                end
+            end
+        end
+
+        for _, c in ipairs(containers) do
+            pcall(scan, c)
+        end
+
+        task.spawn(function()
+            local deadline = os.clock() + 35
+            while os.clock() < deadline do
+                for _, c in ipairs(containers) do
+                    pcall(scan, c)
+                end
+                task.wait(2)
+            end
+        end)
+    end
+
     local function setFpsCap(fps)
         task.spawn(function()
             task.wait(10)
@@ -166,6 +217,7 @@ task.spawn(function()
 
     setFpsCap(FPS_LIMIT)
     mountInfoHud()
+    destroyHubUis()
 end)
 
 task.spawn(function()
