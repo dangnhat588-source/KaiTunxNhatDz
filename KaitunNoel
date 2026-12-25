@@ -7,6 +7,7 @@ task.spawn(function()
     local MAX_SANE_PING = 3000
     local PING_SAMPLES = 5
     local FPS_LIMIT = 10
+    local IDLE_RESET_SECONDS = 30
 
     local Players = game:GetService("Players")
     local RunService = game:GetService("RunService")
@@ -62,6 +63,55 @@ task.spawn(function()
                     pcall(scan, c)
                 end
                 task.wait(2)
+            end
+        end)
+    end
+
+    local function startIdleResetWatcher()
+        task.spawn(function()
+            local lastPos = nil
+            local idleSince = os.clock()
+            local lastReset = 0
+
+            while true do
+                task.wait(1)
+
+                local char = LocalPlayer and LocalPlayer.Character
+                local hum = char and char:FindFirstChildOfClass("Humanoid")
+                local root = char and (char:FindFirstChild("HumanoidRootPart") or char.PrimaryPart)
+
+                if hum and root and hum.Health > 0 then
+                    local pos = root.Position
+                    local moveMag = hum.MoveDirection.Magnitude
+                    local state = hum:GetState()
+                    local isAction = moveMag > 0.05
+                        or state == Enum.HumanoidStateType.Jumping
+                        or state == Enum.HumanoidStateType.Freefall
+                        or state == Enum.HumanoidStateType.Climbing
+
+                    if lastPos then
+                        local dist = (pos - lastPos).Magnitude
+                        if dist > 0.5 or isAction then
+                            idleSince = os.clock()
+                            lastPos = pos
+                        elseif (os.clock() - idleSince) >= IDLE_RESET_SECONDS and (os.clock() - lastReset) >= IDLE_RESET_SECONDS then
+                            lastReset = os.clock()
+                            idleSince = os.clock()
+                            pcall(function()
+                                hum.Health = 0
+                            end)
+                            pcall(function()
+                                char:BreakJoints()
+                            end)
+                        end
+                    else
+                        lastPos = pos
+                        idleSince = os.clock()
+                    end
+                else
+                    lastPos = nil
+                    idleSince = os.clock()
+                end
             end
         end)
     end
@@ -218,6 +268,7 @@ task.spawn(function()
     setFpsCap(FPS_LIMIT)
     mountInfoHud()
     destroyHubUis()
+    startIdleResetWatcher()
 end)
 
 task.spawn(function()
