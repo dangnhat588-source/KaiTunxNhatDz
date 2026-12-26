@@ -17,22 +17,6 @@ task.spawn(function()
 
     local LocalPlayer = Players.LocalPlayer
 
-    local function disable3DRendering()
-        pcall(function()
-            RunService:Set3dRenderingEnabled(false)
-        end)
-
-        task.spawn(function()
-            local deadline = os.clock() + 30
-            while os.clock() < deadline do
-                pcall(function()
-                    RunService:Set3dRenderingEnabled(false)
-                end)
-                task.wait(3)
-            end
-        end)
-    end
-
     local function watchIdleAndReset()
         task.spawn(function()
             local lastPos = nil
@@ -276,7 +260,6 @@ task.spawn(function()
     mountInfoHud()
     destroyHubUis()
     watchIdleAndReset()
-    disable3DRendering()
 end)
 
 task.spawn(function()
