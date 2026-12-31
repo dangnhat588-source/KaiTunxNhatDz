@@ -1,0 +1,277 @@
+local lp = game:GetService("Players").LocalPlayer
+local Payment = game:GetService("ReplicatedStorage").Events.Payment
+local Res = workspace.Resources
+local Building, Product = Res.Building, Res.Product
+local Shelf, PriceRE = Res.ScreenRE, Res.PriceRE
+
+local ITEM, PRICE_ITEM = "OliveOilBox", "OliveOil"
+local SHELF_DELAY, CLICK_DELAY, SCAN_DELAY, PRICE_DELAY = 0.3, 0.3, 0.4, 10
+local MIN_PRICE, MAX_PRICE, TEST_DELAY = 1, 999999, 1 -- MIN_PRICE là giá chắc chắn an toàn
+local on = {shelf = false, pay = false, price = false, find = false}
+
+-- GUI
+for _, name in ipairs({"MainGui", "RackGui", "PayGui", "PriceGui"}) do
+    local old = lp.PlayerGui:FindFirstChild(name)
+    if old then old:Destroy() end
+end
+
+local gui = Instance.new("ScreenGui")
+gui.Name, gui.ResetOnSpawn, gui.DisplayOrder = "MainGui", false, 999
+gui.Parent = lp.PlayerGui
+
+local function make(class, y, text)
+    local o = Instance.new(class, gui)
+    o.Size, o.Position = UDim2.fromOffset(240, 34), UDim2.fromOffset(20, y)
+    o.TextWrapped, o.Text = true, text
+    return o
+end
+
+local function toggle(key, y, label, onClick)
+    local btn = make("TextButton", y, "")
+    local function set(value)
+        on[key] = value
+        btn.Text = label .. (value and ": ON" or ": OFF")
+    end
+    set(false)
+    btn.MouseButton1Click:Connect(function()
+        set(not on[key])
+        if onClick then onClick(set) end
+    end)
+end
+
+local function loop(delay, fn)
+    task.spawn(function()
+        while gui.Parent do
+            fn()
+            task.wait(delay)
+        end
+    end)
+end
+
+toggle("shelf", 80, "XẾP KỆ")
+toggle("pay", 116, "TÍNH TIỀN")
+local priceBox = make("TextBox", 152, "")
+priceBox.PlaceholderText = "Nhập giá, vd 12.5"
+priceBox.ClearTextOnFocus = false
+toggle("price", 188, "CHỈNH GIÁ")
+local status -- tạo sau nút dò giá
+
+-- DÒ GIÁ (tăng dần, đỏ thì lùi)
+local function isShown(o)
+    while o and o ~= game do
+        if o:IsA("GuiObject") and not o.Visible then return false end
+        if o:IsA("LayerCollector") and not o.Enabled then return false end
+        o = o.Parent
+    end
+    return true
+end
+
+local function redCount()
+    local n = 0
+    for _, root in ipairs({lp.PlayerGui, Res}) do
+        for _, o in ipairs(root:GetDescendants()) do
+            if (o:IsA("TextLabel") or o:IsA("TextButton") or o:IsA("TextBox"))
+                and not o:IsDescendantOf(gui) and o.Text ~= "" and isShown(o) then
+                local c = o.TextColor3
+                if (c.R > 0.6 and c.R > c.G * 1.5 and c.R > c.B * 1.5)
+                    or (o.RichText and o.Text:lower():find("#ff0000")) then
+                    n += 1
+                end
+            end
+        end
+    end
+    return n
+end
+
+local function setPrice(p)
+    PriceRE:FireServer("SetPrice", PRICE_ITEM, p)
+    task.wait(TEST_DELAY)
+end
+
+local function findMax()
+    setPrice(MIN_PRICE)
+    local base = redCount()
+    local best = MIN_PRICE * 100 -- đơn vị 0.01
+
+    for _, step in ipairs({100, 10, 1}) do -- tăng 1, 0.1, 0.01
+        while on.find and best + step <= MAX_PRICE * 100 do
+            local price = best + step
+            status.Text = "Thử giá " .. price / 100
+            setPrice(price / 100)
+
+            if redCount() > base then
+                setPrice(best / 100)
+                local t = os.clock()
+                while redCount() > base and os.clock() - t < 5 do task.wait(0.2) end
+                break
+            end
+            best = price
+        end
+    end
+
+    setPrice(best / 100)
+    priceBox.Text = tostring(best / 100)
+    status.Text = "Giá tốt nhất: " .. best / 100
+end
+
+local busy = false
+toggle("find", 224, "DÒ GIÁ MAX", function(set)
+    if on.find and not busy then
+        busy = true
+        findMax()
+        busy = false
+        set(false)
+    end
+end)
+status = make("TextLabel", 260, "Sẵn sàng")
+
+-- CHỈNH GIÁ
+local last, lastTime = nil, 0
+loop(1, function()
+    local price = tonumber((priceBox.Text:gsub(",", "")))
+    if not (on.price and not busy and price and price > 0) then
+        last = nil
+    elseif price ~= last or os.clock() - lastTime >= PRICE_DELAY then
+        PriceRE:FireServer("SetPrice", PRICE_ITEM, price)
+        last, lastTime = price, os.clock()
+    end
+end)
+
+-- XẾP KỆ
+local function placeAll()
+    local i = 0
+    for _, folder in ipairs(Building:GetDescendants()) do
+        local rack = folder.Parent
+        if folder.Name == "DetectorFolder" and rack.Name:find("Rack") then
+            for _, slot in ipairs(folder:GetChildren()) do
+                if not on.shelf or not gui.Parent then return end
+                local items = {}
+                for _, o in ipairs(Product:GetChildren()) do
+                    if o.Name == ITEM then table.insert(items, o) end
+                end
+                if #items == 0 then
+                    status.Text = "Hết " .. ITEM
+                    return
+                end
+                i = i % #items + 1
+                Shelf:FireServer("PutProduct", items[i], slot, rack)
+                task.wait(SHELF_DELAY)
+            end
+        end
+    end
+end
+
+loop(1, function()
+    if on.shelf then placeAll() end
+end)
+
+-- BẤM VẬT 3D
+local function scan(item)
+    local list = item:GetDescendants()
+    table.insert(list, item)
+    for _, o in ipairs(list) do
+        if o:IsA("ClickDetector") then
+            fireclickdetector(o)
+            return true
+        elseif o:IsA("ProximityPrompt") then
+            fireproximityprompt(o)
+            return true
+        end
+    end
+    return false
+end
+
+-- QUÉT HÀNG
+loop(0.5, function()
+    local folder = Building.CashierDesk:FindFirstChild("ProductFolder")
+    if not (on.pay and folder) then return end
+    for _, item in ipairs(folder:GetChildren()) do
+        if not on.pay then break end
+        if item.Parent then
+            if not scan(item) then status.Text = "Món không bấm được: " .. item.Name end
+            task.wait(SCAN_DELAY)
+        end
+    end
+end)
+
+-- LẤY TIỀN / THẺ CỦA KHÁCH
+loop(0.5, function()
+    local customers = Res:FindFirstChild("Customer")
+    if not (on.pay and customers) then return end
+    for _, customer in ipairs(customers:GetChildren()) do
+        for _, kind in ipairs({"Cash", "Card"}) do
+            local model = customer:FindFirstChild(kind .. "Model")
+            if model and on.pay then
+                local target = model:FindFirstChild(kind) or model
+                if not scan(target) and not scan(model) then
+                    status.Text = "Không bấm được: " .. model:GetFullName()
+                end
+                task.wait(1)
+            end
+        end
+    end
+end)
+
+-- BẤM NÚT TRÊN BẢNG
+local function press(button)
+    for _, name in ipairs({"Activated", "MouseButton1Click", "MouseButton1Down", "MouseButton1Up"}) do
+        if #getconnections(button[name]) > 0 then
+            firesignal(button[name])
+            if name ~= "MouseButton1Down" then
+                task.wait(CLICK_DELAY)
+                return true
+            end
+        end
+    end
+    task.wait(CLICK_DELAY)
+    return false
+end
+
+-- TÍNH TIỀN
+local COINS = {
+    {5000, "50DollorFrame"}, {2000, "20DollorFrame"}, {1000, "10DollorFrame"},
+    {500, "5DollorFrame"}, {100, "1DollorFrame"}, {50, "50PennyFrame"},
+    {25, "25PennyFrame"}, {10, "10PennyFrame"}, {5, "5PennyFrame"}, {1, "1PennyFrame"},
+}
+
+local function pressCoin(frameName)
+    local frame = lp.PlayerGui.PaymentGui.PaymentMethod.CashFrame:FindFirstChild(frameName, true)
+    for _, b in ipairs(frame:GetChildren()) do
+        if b:IsA("GuiButton") and press(b) then return end
+    end
+    warn("Nút không có hàm: " .. frameName)
+end
+
+local conn = Payment.PaymentMethodRE.OnClientEvent:Connect(function(method, total, paid)
+    if not on.pay then return end
+    task.wait(1.5)
+    local pm = lp.PlayerGui.PaymentGui.PaymentMethod
+
+    if method == "Cash" then
+        local change = math.floor((paid - total) * 100 + 0.5)
+        status.Text = string.format("Thối %.2f", change / 100)
+        for _, c in ipairs(COINS) do
+            while change >= c[1] do
+                if not on.pay then return end
+                pressCoin(c[2])
+                change -= c[1]
+            end
+        end
+        press(pm.CashFrame.OperationFrame.OKBtn)
+    else
+        local amount = string.format("%.2f", total)
+        status.Text = "Quẹt thẻ " .. amount
+        press(pm.CardFrame.OperationFrame.ClearBtn)
+        for ch in amount:gmatch(".") do
+            if not on.pay then return end
+            press(pm.CardFrame.NumberFrame[ch == "." and "BtnPoint" or ("Btn" .. ch)])
+        end
+        press(pm.CardFrame.OperationFrame.OKBtn)
+    end
+    status.Text = "Xong"
+end)
+
+gui.Destroying:Connect(function()
+    for key in pairs(on) do on[key] = false end
+    conn:Disconnect()
+end)
