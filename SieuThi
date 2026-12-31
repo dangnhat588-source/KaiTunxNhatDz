@@ -208,7 +208,7 @@ loop(0.2, function()
 end)
 
 -- LẤY TIỀN / THẺ CỦA KHÁCH
-loop(0.2, function()
+loop(0.5, function()
     local customers = Res:FindFirstChild("Customer")
     if not (on.pay and customers) then return end
     for _, customer in ipairs(customers:GetChildren()) do
@@ -219,7 +219,7 @@ loop(0.2, function()
                 if not scan(target) and not scan(model) then
                     status.Text = "Không bấm được: " .. model:GetFullName()
                 end
-                task.wait(0.3)
+                task.wait(1)
             end
         end
     end
@@ -255,8 +255,7 @@ local function pressCoin(frameName)
     warn("Nút không có hàm: " .. frameName)
 end
 
-local conn = Payment.PaymentMethodRE.OnClientEvent:Connect(function(method, total, paid)
-    if not on.pay then return end
+local function pay(method, total, paid)
     task.wait(1)
     local pm = lp.PlayerGui.PaymentGui.PaymentMethod
 
@@ -284,6 +283,15 @@ local conn = Payment.PaymentMethodRE.OnClientEvent:Connect(function(method, tota
         press(pm.CardFrame.OperationFrame.OKBtn)
     end
     status.Text = "Xong"
+end
+
+local paying = false -- không cho 2 lượt thanh toán bấm chồng nhau
+local conn = Payment.PaymentMethodRE.OnClientEvent:Connect(function(method, total, paid)
+    if not on.pay or paying then return end
+    paying = true
+    local ok, err = pcall(pay, method, total, paid)
+    paying = false
+    if not ok then warn(err) end
 end)
 
 gui.Destroying:Connect(function()
