@@ -5,9 +5,9 @@ local Building, Product = Res.Building, Res.Product
 local Shelf, PriceRE = Res.ScreenRE, Res.PriceRE
 
 local ITEM, PRICE_ITEM = "OliveOilBox", "OliveOil"
-local SHELF_DELAY, CLICK_DELAY, SCAN_DELAY, PRICE_DELAY = 0.3, 0.25, 0.15, 10
+local SHELF_DELAY, CLICK_DELAY, SCAN_DELAY, PRICE_DELAY = 0.3, 0.2, 0.15, 10
 local MIN_PRICE, MAX_PRICE, TEST_DELAY = 1, 999999, 1 -- MIN_PRICE là giá chắc chắn an toàn
-local COIN_DELAY = 0.05 -- cộng CLICK_DELAY thành 0.3s mỗi đồng như bản gốc
+local COIN_DELAY = 0 -- chờ thêm giữa mỗi đồng thối, thiếu tiền thì tăng lên 0.1
 local on = {shelf = false, pay = false, price = false, find = false}
 
 -- GUI
@@ -260,7 +260,7 @@ local function pay(method, total, paid)
     local pm = lp.PlayerGui.PaymentGui.PaymentMethod
 
     if method == "Cash" then
-        task.wait(0.5) -- tổng chờ 1.5s như bản gốc
+        task.wait(0.2)
         local change = math.floor((paid - total) * 100 + 0.5)
         status.Text = string.format("Thối %.2f", change / 100)
         for _, c in ipairs(COINS) do
