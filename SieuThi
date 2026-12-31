@@ -4,7 +4,11 @@ local Res = workspace.Resources
 local Building, Product = Res.Building, Res.Product
 local Shelf, PriceRE = Res.ScreenRE, Res.PriceRE
 
-local ITEM, PRICE_ITEM = "OliveOilBox", "OliveOil"
+-- mỗi loại hộp: tên trên nút, chữ phải có trong tên hộp, tên gửi khi chỉnh giá
+local BOXES = {
+    {title = "OliveOil", words = {"oliveoilbox"}, priceName = "OliveOil", price = ""},
+    {title = "Coffee Dark Roast", words = {"coffee", "dark"}, priceName = "CoffeeDarkRoast", price = ""},
+}
 local SHELF_DELAY, CLICK_DELAY, SCAN_DELAY, PRICE_DELAY = 0.3, 0.2, 0.15, 10
 local MIN_PRICE, MAX_PRICE, TEST_DELAY = 1, 999999, 1 -- MIN_PRICE là giá chắc chắn an toàn
 local COIN_DELAY = 0 -- chờ thêm giữa mỗi đồng thối, thiếu tiền thì tăng lên 0.1
@@ -54,6 +58,10 @@ toggle("pay", 116, "TÍNH TIỀN")
 local priceBox = make("TextBox", 152, "")
 priceBox.PlaceholderText = "Nhập giá, vd 12.5"
 priceBox.ClearTextOnFocus = false
+local boxIndex = 1 -- hộp đang chọn
+priceBox:GetPropertyChangedSignal("Text"):Connect(function()
+    BOXES[boxIndex].price = priceBox.Text
+end)
 toggle("price", 188, "CHỈNH GIÁ")
 local status -- tạo sau nút dò giá
 
@@ -96,13 +104,15 @@ local function redCount()
     return n
 end
 
-local function setPrice(p)
-    PriceRE:FireServer("SetPrice", PRICE_ITEM, p)
+local function setPrice(name, p)
+    PriceRE:FireServer("SetPrice", name, p)
     task.wait(TEST_DELAY)
 end
 
 local function findMax()
-    setPrice(MIN_PRICE)
+    local box = BOXES[boxIndex]
+    local name = box.priceName
+    setPrice(name, MIN_PRICE)
     local base = redCount()
     local best = MIN_PRICE * 100 -- đơn vị 0.01
 
@@ -110,10 +120,10 @@ local function findMax()
         while on.find and best + step <= MAX_PRICE * 100 do
             local price = best + step
             status.Text = "Thử giá " .. price / 100
-            setPrice(price / 100)
+            setPrice(name, price / 100)
 
             if redCount() > base then
-                setPrice(best / 100)
+                setPrice(name, best / 100)
                 local t = os.clock()
                 while redCount() > base and os.clock() - t < 5 do task.wait(0.2) end
                 break
@@ -122,8 +132,9 @@ local function findMax()
         end
     end
 
-    setPrice(best / 100)
-    priceBox.Text = tostring(best / 100)
+    setPrice(name, best / 100)
+    box.price = tostring(best / 100)
+    if BOXES[boxIndex] == box then priceBox.Text = box.price end
     status.Text = "Giá tốt nhất: " .. best / 100
 end
 
@@ -138,19 +149,35 @@ toggle("find", 224, "DÒ GIÁ MAX", function(set)
 end)
 status = make("TextLabel", 260, "Sẵn sàng")
 
--- CHỈNH GIÁ
-local last, lastTime = nil, 0
+-- CHỈNH GIÁ (gửi giá đã nhập của tất cả các loại)
 loop(1, function()
-    local price = tonumber((priceBox.Text:gsub(",", "")))
-    if not (on.price and not busy and price and price > 0) then
-        last = nil
-    elseif price ~= last or os.clock() - lastTime >= PRICE_DELAY then
-        PriceRE:FireServer("SetPrice", PRICE_ITEM, price)
-        last, lastTime = price, os.clock()
+    for _, box in ipairs(BOXES) do
+        local price = tonumber((box.price:gsub(",", "")))
+        if not (on.price and not busy and price and price > 0) then
+            box.last = nil
+        elseif price ~= box.last or os.clock() - box.lastTime >= PRICE_DELAY then
+            PriceRE:FireServer("SetPrice", box.priceName, price)
+            box.last, box.lastTime = price, os.clock()
+        end
     end
 end)
 
 -- XẾP KỆ
+local boxBtn = make("TextButton", 296, "HỘP: " .. BOXES[1].title)
+boxBtn.MouseButton1Click:Connect(function()
+    boxIndex = boxIndex % #BOXES + 1
+    boxBtn.Text = "HỘP: " .. BOXES[boxIndex].title
+    priceBox.Text = BOXES[boxIndex].price
+end)
+
+local function isBox(name)
+    name = name:lower():gsub("[%s_]", "")
+    for _, word in ipairs(BOXES[boxIndex].words) do
+        if not name:find(word, 1, true) then return false end
+    end
+    return true
+end
+
 local function placeAll()
     local i = 0
     for _, folder in ipairs(Building:GetDescendants()) do
@@ -160,10 +187,11 @@ local function placeAll()
                 if not on.shelf or not gui.Parent then return end
                 local items = {}
                 for _, o in ipairs(Product:GetChildren()) do
-                    if o.Name == ITEM then table.insert(items, o) end
+                    if isBox(o.Name) then table.insert(items, o) end
                 end
                 if #items == 0 then
-                    status.Text = "Hết " .. ITEM
+                    status.Text = "Không thấy hộp " .. BOXES[boxIndex].title
+                    for _, o in ipairs(Product:GetChildren()) do print("Hộp đang có:", o.Name) end
                     return
                 end
                 i = i % #items + 1
