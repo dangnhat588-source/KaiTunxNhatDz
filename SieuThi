@@ -5,7 +5,7 @@ local Building, Product = Res.Building, Res.Product
 local Shelf, PriceRE = Res.ScreenRE, Res.PriceRE
 
 local ITEM, PRICE_ITEM = "OliveOilBox", "OliveOil"
-local SHELF_DELAY, CLICK_DELAY, SCAN_DELAY, PRICE_DELAY = 0.3, 0.1, 0.15, 10
+local SHELF_DELAY, CLICK_DELAY, SCAN_DELAY, PRICE_DELAY = 0.3, 0.25, 0.15, 10
 local MIN_PRICE, MAX_PRICE, TEST_DELAY = 1, 999999, 1 -- MIN_PRICE là giá chắc chắn an toàn
 local on = {shelf = false, pay = false, price = false, find = false}
 
@@ -256,7 +256,7 @@ end
 
 local conn = Payment.PaymentMethodRE.OnClientEvent:Connect(function(method, total, paid)
     if not on.pay then return end
-    task.wait(0.7)
+    task.wait(1)
     local pm = lp.PlayerGui.PaymentGui.PaymentMethod
 
     if method == "Cash" then
@@ -269,6 +269,7 @@ local conn = Payment.PaymentMethodRE.OnClientEvent:Connect(function(method, tota
                 change -= c[1]
             end
         end
+        task.wait(0.3)
         press(pm.CashFrame.OperationFrame.OKBtn)
     else
         local amount = string.format("%.2f", total)
