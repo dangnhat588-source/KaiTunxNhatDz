@@ -5,7 +5,7 @@ local Building, Product = Res.Building, Res.Product
 local Shelf, PriceRE = Res.ScreenRE, Res.PriceRE
 
 local ITEM, PRICE_ITEM = "OliveOilBox", "OliveOil"
-local SHELF_DELAY, CLICK_DELAY, SCAN_DELAY, PRICE_DELAY = 0.3, 0.3, 0.4, 10
+local SHELF_DELAY, CLICK_DELAY, SCAN_DELAY, PRICE_DELAY = 0.3, 0.1, 0.15, 10
 local MIN_PRICE, MAX_PRICE, TEST_DELAY = 1, 999999, 1 -- MIN_PRICE là giá chắc chắn an toàn
 local on = {shelf = false, pay = false, price = false, find = false}
 
@@ -55,6 +55,18 @@ priceBox.PlaceholderText = "Nhập giá, vd 12.5"
 priceBox.ClearTextOnFocus = false
 toggle("price", 188, "CHỈNH GIÁ")
 local status -- tạo sau nút dò giá
+
+-- NÚT ẨN/HIỆN BẢNG
+local hideBtn = make("TextButton", 44, "−")
+hideBtn.Size = UDim2.fromOffset(34, 34)
+local hidden = false
+hideBtn.MouseButton1Click:Connect(function()
+    hidden = not hidden
+    hideBtn.Text = hidden and "+" or "−"
+    for _, o in ipairs(gui:GetChildren()) do
+        if o ~= hideBtn then o.Visible = not hidden end
+    end
+end)
 
 -- DÒ GIÁ (tăng dần, đỏ thì lùi)
 local function isShown(o)
@@ -182,7 +194,7 @@ local function scan(item)
 end
 
 -- QUÉT HÀNG
-loop(0.5, function()
+loop(0.2, function()
     local folder = Building.CashierDesk:FindFirstChild("ProductFolder")
     if not (on.pay and folder) then return end
     for _, item in ipairs(folder:GetChildren()) do
@@ -195,7 +207,7 @@ loop(0.5, function()
 end)
 
 -- LẤY TIỀN / THẺ CỦA KHÁCH
-loop(0.5, function()
+loop(0.2, function()
     local customers = Res:FindFirstChild("Customer")
     if not (on.pay and customers) then return end
     for _, customer in ipairs(customers:GetChildren()) do
@@ -206,7 +218,7 @@ loop(0.5, function()
                 if not scan(target) and not scan(model) then
                     status.Text = "Không bấm được: " .. model:GetFullName()
                 end
-                task.wait(1)
+                task.wait(0.3)
             end
         end
     end
@@ -244,7 +256,7 @@ end
 
 local conn = Payment.PaymentMethodRE.OnClientEvent:Connect(function(method, total, paid)
     if not on.pay then return end
-    task.wait(1.5)
+    task.wait(0.7)
     local pm = lp.PlayerGui.PaymentGui.PaymentMethod
 
     if method == "Cash" then
