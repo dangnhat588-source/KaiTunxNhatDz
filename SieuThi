@@ -7,6 +7,7 @@ local Shelf, PriceRE = Res.ScreenRE, Res.PriceRE
 local ITEM, PRICE_ITEM = "OliveOilBox", "OliveOil"
 local SHELF_DELAY, CLICK_DELAY, SCAN_DELAY, PRICE_DELAY = 0.3, 0.25, 0.15, 10
 local MIN_PRICE, MAX_PRICE, TEST_DELAY = 1, 999999, 1 -- MIN_PRICE là giá chắc chắn an toàn
+local COIN_DELAY = 0.35 -- chờ thêm giữa mỗi đồng tiền thối (tổng 0.6s)
 local on = {shelf = false, pay = false, price = false, find = false}
 
 -- GUI
@@ -266,10 +267,11 @@ local conn = Payment.PaymentMethodRE.OnClientEvent:Connect(function(method, tota
             while change >= c[1] do
                 if not on.pay then return end
                 pressCoin(c[2])
+                task.wait(COIN_DELAY)
                 change -= c[1]
             end
         end
-        task.wait(0.3)
+        task.wait(0.8)
         press(pm.CashFrame.OperationFrame.OKBtn)
     else
         local amount = string.format("%.2f", total)
