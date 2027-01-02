@@ -1,0 +1,226 @@
+getgenv().PC_Name = getgenv().PC_Name or "DangNhat One"
+
+-- ===== Bảng thông tin (giống bản trên) =====
+task.spawn(function()
+if not game:IsLoaded() then game.Loaded:Wait() end
+local RunService = game:GetService("RunService")
+local CoreGui = game:GetService("CoreGui")
+local Players = game:GetService("Players")
+local Stats = game:GetService("Stats")
+local Workspace = game:GetService("Workspace")
+local LocalPlayer = Players.LocalPlayer or Players.PlayerAdded:Wait()
+local MAX_PLAYERS, MAX_SANE_PING, PING_SAMPLES = 12, 3000, 5
+
+local ok, parent = pcall(function() return (gethui and gethui()) or CoreGui end)
+parent = (ok and parent) or LocalPlayer:WaitForChild("PlayerGui")
+if parent:FindFirstChild("InfoHUD") then parent.InfoHUD:Destroy() end
+if parent:FindFirstChild("FPSLabelGUI") then parent.FPSLabelGUI:Destroy() end
+
+local gui = Instance.new("ScreenGui")
+gui.Name, gui.ResetOnSpawn, gui.IgnoreGuiInset, gui.DisplayOrder = "InfoHUD", false, true, 2147483647
+gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+pcall(function() gui.OnTopOfCoreBlur = true end)
+gui.Parent = parent
+
+-- Gỡ khóa cam còn sót từ bản chạy trước
+pcall(function() RunService:UnbindFromRenderStep("KhoaCam") end)
+pcall(function() RunService:UnbindFromRenderStep("FpsLockCamera") end)
+pcall(function()
+	local cam = Workspace.CurrentCamera
+	cam.CameraType = Enum.CameraType.Custom
+	local hum = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+	if hum then cam.CameraSubject = hum end
+end)
+
+local container = Instance.new("Frame", gui)
+container.BackgroundTransparency = 1
+container.Position = UDim2.new(0, 16, 0, 14)
+container.Size = UDim2.new(0, 420, 0, 140)
+
+local col = Instance.new("UIListLayout", container)
+col.SortOrder, col.Padding = Enum.SortOrder.LayoutOrder, UDim.new(0, 4)
+
+local function makeLabel(p, size, order, color)
+	local l = Instance.new("TextLabel", p)
+	l.BackgroundTransparency, l.AutomaticSize = 1, Enum.AutomaticSize.XY
+	l.Size, l.LayoutOrder = UDim2.new(0, 0, 0, size + 4), order
+	l.Font, l.TextSize = Enum.Font.FredokaOne, size
+	l.TextColor3 = color or Color3.new(1, 1, 1)
+	l.TextXAlignment = Enum.TextXAlignment.Left
+	l.TextStrokeColor3, l.TextStrokeTransparency, l.ZIndex, l.Text = Color3.new(0, 0, 0), 0.2, 1000, ""
+	return l
+end
+
+local nameLabel = makeLabel(container, 28, 1, Color3.fromRGB(130, 210, 255))
+nameLabel.Text = "Tên: " .. (LocalPlayer and LocalPlayer.Name or "Unknown")
+
+local statsRow = Instance.new("Frame", container)
+statsRow.BackgroundTransparency, statsRow.Size, statsRow.LayoutOrder = 1, UDim2.new(1, 0, 0, 44), 2
+
+local row = Instance.new("UIListLayout", statsRow)
+row.FillDirection, row.VerticalAlignment = Enum.FillDirection.Horizontal, Enum.VerticalAlignment.Bottom
+row.SortOrder, row.Padding = Enum.SortOrder.LayoutOrder, UDim.new(0, 16)
+
+local fpsLabel = makeLabel(statsRow, 40, 1)
+fpsLabel.Text = "FPS: ..."
+local pingLabel = makeLabel(statsRow, 30, 2)
+local playersLabel = makeLabel(container, 28, 3)
+
+local function updatePlayers()
+	local n = #Players:GetPlayers()
+	playersLabel.Text = string.format("Người: %d/%d", n, MAX_PLAYERS)
+	playersLabel.TextColor3 = n >= MAX_PLAYERS and Color3.fromRGB(255, 85, 85)
+		or (n >= 9 and Color3.fromRGB(255, 200, 60) or Color3.fromRGB(85, 230, 130))
+end
+updatePlayers()
+Players.PlayerAdded:Connect(function() task.wait(0.1); updatePlayers() end)
+Players.PlayerRemoving:Connect(function() task.wait(0.1); updatePlayers() end)
+
+local samples = {}
+local function getPing()
+	local ok1, v = pcall(function() return Stats.Network.ServerStatsItem["Data Ping"]:GetValue() end)
+	if ok1 and type(v) == "number" and v >= 0 and v <= MAX_SANE_PING then return v end
+	local ok2, p = pcall(function() return LocalPlayer:GetNetworkPing() * 2000 end)
+	if ok2 and type(p) == "number" and p >= 0 and p <= MAX_SANE_PING then return p end
+end
+
+task.spawn(function()
+	while gui.Parent do
+		local ms = getPing()
+		if ms then
+			table.insert(samples, ms)
+			if #samples > PING_SAMPLES then table.remove(samples, 1) end
+			local c = table.clone(samples); table.sort(c)
+			local n = #c
+			local val = n % 2 == 1 and c[(n + 1) // 2] or (c[n // 2] + c[n // 2 + 1]) / 2
+			pingLabel.Text = string.format("Ping: %dms", math.floor(val + 0.5))
+			pingLabel.TextColor3 = val < 80 and Color3.fromRGB(85, 230, 130)
+				or (val < 150 and Color3.fromRGB(255, 200, 60) or Color3.fromRGB(255, 85, 85))
+		else
+			pingLabel.Text = "Ping: --"
+		end
+		task.wait(0.5)
+	end
+end)
+
+local frames, last, hue = 0, os.clock(), 0
+RunService.RenderStepped:Connect(function(deltaTime)
+	hue = (hue + deltaTime * 0.5) % 1
+	fpsLabel.TextColor3 = Color3.fromHSV(hue, 1, 1)
+
+	frames += 1
+	local now = os.clock()
+	if now - last >= 1 then
+		local fps = frames / (now - last)
+		frames, last = 0, now
+		fpsLabel.Text = string.format("FPS: %d", math.floor(fps))
+	end
+end)
+end)
+
+-- ===== Báo Online về web mỗi 40s =====
+task.spawn(function()
+    local WEB_URL  = "http://78.154.103.53:10657"
+    local HOOK_KEY = "dmn-c702179bc43f316f6e316568"
+
+    if not game:IsLoaded() then game.Loaded:Wait() end
+
+    local HttpService = game:GetService("HttpService")
+    local Players = game:GetService("Players")
+    local player = Players.LocalPlayer or Players.PlayerAdded:Wait()
+    local httpRequest = (syn and syn.request) or (http and http.request) or http_request or request or (fluxus and fluxus.request)
+    if not httpRequest then return warn("[Status] executor không có http_request") end
+
+    while true do
+        local ok, err = pcall(function()
+            local res = httpRequest({
+                Url = WEB_URL .. "/api/hook/status",
+                Method = "POST",
+                Headers = { ["Content-Type"] = "application/json" },
+                Body = HttpService:JSONEncode({
+                    key = HOOK_KEY,
+                    username = player.Name,
+                    pc = getgenv().PC_Name,
+                    ping = true, -- chỉ báo online, không ghi đè tiến độ God
+                }),
+            })
+            if not res or res.StatusCode ~= 200 then error(res and res.Body or "web không phản hồi") end
+        end)
+        if not ok then warn("[Status]", err) end
+        task.wait(40)
+    end
+end)
+
+repeat wait() until game:IsLoaded() and game.Players.LocalPlayer
+getgenv().Config = {
+    ["Auto Get Cyborg"] = true,
+    ["Auto Get Fully Cyborg"] = true,
+    ["Auto Get Cyborg Hop Collect Chest"] = true,
+}
+getgenv().Key = "b6a387a4d539ad7813eeb762"
+getgenv().__BANANA_SCRIPT_ROUTE = "mainbf"
+loadstring(game:HttpGet("https://banana-hub.xyz/loader/banana.lua"))()
+
+-- ===== Báo web khi đạt Cyborg rồi thoát game =====
+local Players = game:GetService("Players")
+local HttpService = game:GetService("HttpService")
+local LocalPlayer = Players.LocalPlayer or Players.PlayerAdded:Wait()
+
+local WEB = "http://78.154.103.53:10657"
+local HOOK_KEY = "dmn-c702179bc43f316f6e316568"
+
+local Data = LocalPlayer:WaitForChild("Data", 30)
+local Race = Data and Data:WaitForChild("Race", 30)
+local race = Race and tostring(Race.Value) or nil
+
+local function thoatGame(delaySec, reason)
+    task.wait(delaySec or 3)
+    local okShut = pcall(function() game:Shutdown() end)
+    if not okShut then
+        pcall(function()
+            local p = game:GetService("Players").LocalPlayer
+            if p then p:Kick(reason or "Đã báo web xong, thoát game.") end
+        end)
+    end
+end
+
+local function postWeb(path, tbl)
+    local req = (syn and syn.request) or http_request or request
+        or (fluxus and fluxus.request)
+    if not req then return false, "no request fn" end
+    local ok, res = pcall(req, {
+        Url = WEB .. path,
+        Method = "POST",
+        Headers = {["Content-Type"] = "application/json"},
+        Body = HttpService:JSONEncode(tbl),
+    })
+    if not ok or not res then return false, tostring(res) end
+    local code = res.StatusCode or res.status_code or 0
+    return code >= 200 and code < 300, res.Body
+end
+
+if race == "Cyborg" then
+    local sent = false
+    for i = 1, 5 do
+        local ok, body = postWeb("/api/hook/upv4", {
+            key = HOOK_KEY,
+            username = LocalPlayer.Name,
+        })
+        if ok then
+            sent = true
+            postWeb("/api/hook/racetiger", {
+                key = HOOK_KEY,
+                username = LocalPlayer.Name,
+                race = race,
+                tiger = 0,
+            })
+            break
+        end
+        warn("[Cyborg] báo web lỗi lần " .. i .. ": " .. tostring(body))
+        task.wait(3)
+    end
+
+    if sent then
+        thoatGame(3, "Đã báo web xong (Cyborg), thoát game.")
+    end
+end
